@@ -1,0 +1,32 @@
+# Local development: PostgreSQL + Redis + API.  Run the frontend separately with `npm run dev` in web/.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: uptimewatch
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+
+  api:
+    build: ./server
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    env_file: ./server/.env
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/uptimewatch
+      REDIS_URL: redis://redis:6379
+    ports: ["4000:4000"]
+
+volumes:
+  pgdata:
