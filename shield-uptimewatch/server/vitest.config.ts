@@ -11,6 +11,7 @@ export default defineConfig({
       JWT_SECRET: 'test-secret-test-secret',
       ADMIN_EMAIL: 'admin@test.local',
       ADMIN_PASSWORD: 'admin12345',
+      FRONTEND_URL: 'http://localhost:5173',
       SCHEDULER_ENABLED: 'false',
     },
   },

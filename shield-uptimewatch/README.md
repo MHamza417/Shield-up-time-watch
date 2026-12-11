@@ -6,6 +6,11 @@ health on an admin dashboard and a public status page.
 
 **Stack:** Node.js + TypeScript · Express · node-cron · Redis · PostgreSQL · React (Vite + TypeScript) · Tailwind · Recharts · SMTP (email)
 
+**Current production URLs:** Frontend: `https://web-fs2b83vk5-m-hamza2.vercel.app` · API: `https://shield-up-time-watch.onrender.com`
+
+Use the stable Production domain shown under Vercel **Settings → Domains** for Render's `FRONTEND_URL`.
+Per-deployment Vercel URLs can change; multiple allowed origins can be comma-separated.
+
 ---
 
 ## Features
@@ -80,7 +85,8 @@ npm run dev                 # http://localhost:4000  (migrations run automatical
 
 # 3. Frontend (new terminal)
 cd web
-cp .env.example .env        # VITE_API_URL=http://localhost:4000
+cp .env.example .env
+# For local development against the local API, set VITE_API_URL=http://localhost:4000
 npm install
 npm run dev                 # http://localhost:5173
 ```
@@ -115,22 +121,22 @@ Both Render and Vercel deploy from a Git repository. Create a **private** GitHub
    `shield-uptimewatch-api` (web service), `shield-uptimewatch-db` (Postgres), `shield-uptimewatch-redis` (Key Value).
 2. Fill in the prompted values:
    - `ADMIN_EMAIL`, `ADMIN_PASSWORD` (8+ chars)
-   - `FRONTEND_URL` — your Vercel URL (you can put a placeholder now and update it after step 3)
+   - `FRONTEND_URL` = `https://web-fs2b83vk5-m-hamza2.vercel.app` (no trailing slash)
    - `SMTP_USER`, `SMTP_PASS`, `ALERT_FROM_EMAIL` (the verified Brevo sender)
    - `JWT_SECRET` is generated automatically.
-3. Deploy. Open `https://<your-api>.onrender.com/health` → should show `{"ok":true,"db":true,"redis":true}`.
+3. Deploy. Open `https://shield-up-time-watch.onrender.com/health` → should show `{"ok":true,"db":true,"redis":true}`.
 
 ### 3. Frontend on Vercel
 1. Vercel → **Add New → Project** → import the repo.
 2. **Root Directory: `web`** (framework preset: Vite is detected automatically).
-3. Environment variable: `VITE_API_URL` = `https://<your-api>.onrender.com` (no trailing slash).
-4. Deploy, then copy the Vercel URL into Render's `FRONTEND_URL` and redeploy the API (CORS only allows that origin).
+3. Environment variable: `VITE_API_URL` = `https://shield-up-time-watch.onrender.com` (no trailing slash).
+4. Deploy, then set the Vercel URL in Render's `FRONTEND_URL` and redeploy the API (CORS only allows that origin).
    Several origins can be given comma-separated.
 
 ### 4. Keep the free Render service awake ⚠️
 Render's **free** web service sleeps after ~15 minutes without traffic, and **while asleep no checks run**.
 For a demo, create a free job at **cron-job.org** (or UptimeRobot) that calls
-`https://<your-api>.onrender.com/health` **every 10 minutes**. For real use, switch the service to the paid
+`https://shield-up-time-watch.onrender.com/health` **every 10 minutes**. For real use, switch the service to the paid
 **Starter** plan, which never sleeps.
 
 Other free-tier notes: Render free Postgres expires after ~30 days (point `DATABASE_URL` at a free **Neon**

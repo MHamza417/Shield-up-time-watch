@@ -18,7 +18,7 @@ const schema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   ADMIN_EMAIL: z.string().email(),
   ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD must be at least 8 characters'),
-  FRONTEND_URL: z.string().default('http://localhost:5173'),
+  FRONTEND_URL: z.string().min(1, 'FRONTEND_URL is required'),
 
   // Scheduler
   SCHEDULER_ENABLED: z.string().default('true').transform((v) => v !== 'false'),

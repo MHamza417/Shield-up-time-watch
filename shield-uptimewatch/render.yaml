@@ -29,7 +29,7 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: FRONTEND_URL          # your Vercel URL, e.g. https://shield-uptimewatch.vercel.app
+      - key: FRONTEND_URL          # https://web-fs2b83vk5-m-hamza2.vercel.app
         sync: false
       - key: SMTP_HOST
         value: smtp-relay.brevo.com
