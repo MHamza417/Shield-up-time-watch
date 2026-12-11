@@ -1,4 +1,4 @@
-const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '')
+const API_URL = (import.meta.env.VITE_API_URL ?? 'https://shield-up-time-watch.onrender.com').replace(/\/$/, '')
 const TOKEN_KEY = 'uw_token'
 
 export const auth = {
