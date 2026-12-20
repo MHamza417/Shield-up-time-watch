@@ -2,7 +2,6 @@ import { createApp } from './api/app';
 import { env, emailConfigured } from './config/env';
 import { migrate } from './db/migrate';
 import { pool } from './db/pool';
-import { redis } from './redis/client';
 import { startScheduler, stopScheduler } from './scheduler';
 import { seedAdmin } from './services/users';
 
@@ -19,7 +18,7 @@ async function main() {
     console.log(`[app] ${signal} received, shutting down`);
     stopScheduler();
     server.close();
-    await Promise.allSettled([pool.end(), redis.quit()]);
+    await pool.end();
     process.exit(0);
   };
   process.on('SIGTERM', () => void shutdown('SIGTERM'));

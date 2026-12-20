@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { env } from '../../config/env';
-import { keys, redis } from '../../redis/client';
 import { runCheck } from '../../scheduler/runner';
 import { resolveSafe, SsrfError } from '../../security/ssrf';
-import { parseSslTarget } from '../../probes/ssl';
+import { httpAudit } from '../../probes/http';
+import { getCertificate, parseSslTarget } from '../../probes/ssl';
 import { getHistory, latestSsl, recentFromCache, uptimeStats } from '../../services/history';
 import { listIncidents } from '../../services/incidents';
 import * as svc from '../../services/monitors';
@@ -29,15 +29,15 @@ async function withStats(monitors: svc.Monitor[]) {
   const idx = (rows: typeof s24) => new Map(rows.map((r) => [r.monitor_id, r]));
   const [m24, m7, m30] = [idx(s24), idx(s7), idx(s30)];
   return Promise.all(monitors.map(async (m) => {
-    const [recent, ssl, live] = await Promise.all([recentFromCache(m.id, 30), latestSsl(m.id), redis.hgetall(keys.state(m.id))]);
+    const [recent, ssl] = await Promise.all([recentFromCache(m.id, 30), latestSsl(m.id)]);
     return {
       ...m,
       uptime_24h: m24.get(m.id)?.uptime ?? null,
       uptime_7d: m7.get(m.id)?.uptime ?? null,
       uptime_30d: m30.get(m.id)?.uptime ?? null,
       avg_response_ms_24h: m24.get(m.id)?.avg_ms ?? null,
-      last_response_ms: live.lastResponseMs ? Number(live.lastResponseMs) : null,
-      last_error: live.lastError || null,
+      last_response_ms: m.last_response_ms,
+      last_error: m.last_error,
       ssl: ssl && { days_left: ssl.ssl_days_left, valid_to: ssl.ssl_valid_to, issuer: ssl.ssl_issuer },
       recent,
     };
@@ -95,6 +95,45 @@ monitorsRouter.post('/:id/check', ah(async (req, res) => {
   const out = await runCheck(m);
   if (!out) throw new HttpError(409, 'A check is already running for this monitor');
   res.json(out);
+}));
+
+monitorsRouter.get('/:id/report', ah(async (req, res) => {
+  const m = await svc.getMonitor(parseId(req.params.id as string));
+  if (!m) throw new HttpError(404, 'Monitor not found');
+  await runCheck(m);
+
+  let audit: unknown = null;
+  if (m.type === 'http') {
+    try {
+      audit = await httpAudit(m.target, m.timeout_ms);
+    } catch (err: any) {
+      audit = { statusCode: 0, responseMs: null, securityScore: 0, performanceScore: 0, overallScore: 0,
+        findings: [{ name: 'Website reachable', pass: false, detail: err?.message ?? 'Audit request failed.' }] };
+    }
+  } else if (m.type === 'ssl') {
+    try {
+      const { host, port } = parseSslTarget(m.target, m.port);
+      const ssl = await getCertificate(host, port, m.timeout_ms);
+      const passed = Number(ssl.authorized) + Number(ssl.daysLeft > m.ssl_warn_days);
+      audit = {
+        statusCode: null,
+        responseMs: null,
+        securityScore: passed * 50,
+        performanceScore: ssl.daysLeft > 0 ? 100 : 0,
+        overallScore: passed * 50,
+        findings: [
+          { name: 'SSL certificate valid', pass: ssl.authorized, detail: ssl.authorized ? 'Certificate chain and hostname are valid.' : (ssl.authorizationError ?? 'Certificate validation failed.') },
+          { name: 'Certificate expiry', pass: ssl.daysLeft > m.ssl_warn_days, detail: `${ssl.daysLeft} days remaining; expires ${ssl.validTo}.` },
+        ],
+      };
+    } catch (err: any) {
+      audit = { statusCode: null, responseMs: null, securityScore: 0, performanceScore: 0, overallScore: 0,
+        findings: [{ name: 'SSL certificate reachable', pass: false, detail: err?.message ?? 'SSL audit failed.' }] };
+    }
+  }
+
+  const [full] = await withStats([m]);
+  res.json({ monitor: full, audit, generatedAt: new Date().toISOString() });
 }));
 
 monitorsRouter.get('/:id/history', ah(async (req, res) => {

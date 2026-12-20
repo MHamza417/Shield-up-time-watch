@@ -16,7 +16,7 @@ export function parseExpectedStatus(spec: string): (code: number) => boolean {
   return (code) => ranges.some(([a, b]) => code >= a && code <= b);
 }
 
-interface RawResponse { code: number; location?: string; body: string }
+interface RawResponse { code: number; location?: string; body: string; headers: http.IncomingHttpHeaders }
 
 function requestOnce(url: URL, timeoutMs: number, readBody: boolean): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
@@ -42,6 +42,7 @@ function requestOnce(url: URL, timeoutMs: number, readBody: boolean): Promise<Ra
             code: res.statusCode ?? 0,
             location: res.headers.location,
             body: Buffer.concat(chunks).toString('utf8'),
+            headers: res.headers,
           }),
         );
         res.on('error', reject);
@@ -63,6 +64,7 @@ export async function httpProbe(m: MonitorLike): Promise<ProbeResult> {
       if (url.protocol !== 'http:' && url.protocol !== 'https:') {
         throw new Error(`Unsupported protocol ${url.protocol}`);
       }
+
       const remaining = m.timeout_ms - (performance.now() - start);
       if (remaining <= 0) throw new Error(`Timeout after ${m.timeout_ms}ms`);
       // Validate up front too: Node skips the `lookup` hook for IP-literal hosts (e.g. http://169.254.169.254).
@@ -90,6 +92,46 @@ export async function httpProbe(m: MonitorLike): Promise<ProbeResult> {
   } catch (err: any) {
     return { status: 'down', responseMs: null, error: friendlyError(err) };
   }
+}
+
+export async function httpAudit(target: string, timeoutMs: number) {
+  const start = performance.now();
+  let url = new URL(target);
+  let res: RawResponse | null = null;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await resolveSafe(url.hostname);
+    res = await requestOnce(url, timeoutMs - (performance.now() - start), false);
+    if (res.code >= 300 && res.code < 400 && res.location) {
+      url = new URL(res.location, url);
+      continue;
+    }
+    break;
+  }
+  const headers = res?.headers ?? {};
+  const get = (name: string) => {
+    const value = headers[name];
+    return Array.isArray(value) ? value.join(', ') : value ?? null;
+  };
+  const findings = [
+    { name: 'HTTPS enabled', pass: url.protocol === 'https:', detail: url.protocol === 'https:' ? 'The audited URL uses HTTPS.' : 'The audited URL does not use HTTPS.' },
+    { name: 'Strict-Transport-Security', pass: Boolean(get('strict-transport-security')), detail: get('strict-transport-security') ?? 'Missing HSTS header.' },
+    { name: 'Content-Security-Policy', pass: Boolean(get('content-security-policy')), detail: get('content-security-policy') ?? 'Missing Content-Security-Policy header.' },
+    { name: 'X-Content-Type-Options', pass: (get('x-content-type-options') ?? '').toLowerCase().includes('nosniff'), detail: get('x-content-type-options') ?? 'Missing X-Content-Type-Options header.' },
+    { name: 'X-Frame-Options', pass: Boolean(get('x-frame-options') || get('content-security-policy')?.includes('frame-ancestors')), detail: get('x-frame-options') ?? 'No X-Frame-Options or frame-ancestors directive found.' },
+    { name: 'Referrer-Policy', pass: Boolean(get('referrer-policy')), detail: get('referrer-policy') ?? 'Missing Referrer-Policy header.' },
+  ];
+  const passed = findings.filter((f) => f.pass).length;
+  const securityScore = Math.round((passed / findings.length) * 100);
+  const responseMs = Math.round(performance.now() - start);
+  const performanceScore = responseMs <= 800 ? 100 : responseMs <= 2000 ? 75 : responseMs <= 4000 ? 50 : 25;
+  return {
+    statusCode: res?.code ?? 0,
+    responseMs,
+    securityScore,
+    performanceScore,
+    overallScore: Math.round((securityScore + performanceScore) / 2),
+    findings,
+  };
 }
 
 export function friendlyError(err: any): string {

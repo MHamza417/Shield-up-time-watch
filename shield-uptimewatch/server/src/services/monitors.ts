@@ -1,5 +1,4 @@
 import { query, queryOne } from '../db/pool';
-import { keys, redis } from '../redis/client';
 
 export type MonitorType = 'http' | 'tcp' | 'ssl';
 export type MonitorStatus = 'pending' | 'up' | 'down' | 'degraded' | 'paused';
@@ -23,6 +22,9 @@ export interface Monitor {
   status: MonitorStatus;
   last_checked_at: string | null;
   next_check_at: string;
+  consecutive_failures: number;
+  last_response_ms: number | null;
+  last_error: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,14 +64,13 @@ export async function updateMonitor(id: number, input: MonitorInput): Promise<Mo
   const extra = resetCheck ? `, next_check_at = now(), status = CASE WHEN is_active THEN 'pending' ELSE status END` : '';
   const sql = `UPDATE monitors SET ${sets.join(', ')}, updated_at = now() ${extra} WHERE id = $1 RETURNING *`;
   const m = await queryOne<Monitor>(sql, [id, ...cols.map((c) => input[c])]);
-  if (m && resetCheck) await redis.del(keys.state(id));
+  if (m && resetCheck) await query(`UPDATE monitors SET consecutive_failures = 0 WHERE id = $1`, [id]);
   if (m && !m.is_active) await query(`UPDATE monitors SET status = 'paused' WHERE id = $1`, [id]);
   return m ? getMonitor(id) : null;
 }
 
 export async function deleteMonitor(id: number): Promise<boolean> {
   const rows = await query('DELETE FROM monitors WHERE id = $1 RETURNING id', [id]);
-  await redis.del(keys.state(id), keys.recent(id));
   return rows.length > 0;
 }
 

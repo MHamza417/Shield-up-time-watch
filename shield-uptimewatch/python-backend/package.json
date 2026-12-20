@@ -1,0 +1,13 @@
+{
+  "name": "shield-audit-lighthouse-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.9.1"
+  }
+}

@@ -1,6 +1,5 @@
-import { query } from '../db/pool';
+import { query, queryOne } from '../db/pool';
 import { ProbeResult } from '../probes';
-import { keys, redis } from '../redis/client';
 import { AlertEvent } from '../alerts/types';
 import { formatDuration, openIncident, resolveIncident } from './incidents';
 import { Monitor, scheduleSoon } from './monitors';
@@ -17,12 +16,15 @@ const RETRY_SECONDS = 15;
  */
 export async function evaluate(m: Monitor, r: ProbeResult): Promise<AlertEvent[]> {
   const events: AlertEvent[] = [];
-  const stateKey = keys.state(m.id);
   const prev = (m.status === 'pending' || m.status === 'paused') ? null : m.status;
   let confirmed: Monitor['status'] = m.status;
 
   if (r.status === 'down') {
-    const failures = await redis.hincrby(stateKey, 'failures', 1);
+    const state = await queryOne<{ consecutive_failures: number }>(
+      `UPDATE monitors SET consecutive_failures = consecutive_failures + 1 WHERE id = $1 RETURNING consecutive_failures`,
+      [m.id],
+    );
+    const failures = state?.consecutive_failures ?? 1;
     if (failures >= m.failure_threshold) {
       confirmed = 'down';
       if (prev !== 'down') {
@@ -35,7 +37,7 @@ export async function evaluate(m: Monitor, r: ProbeResult): Promise<AlertEvent[]
       if (m.status === 'pending') confirmed = 'pending';
     }
   } else {
-    await redis.hset(stateKey, 'failures', 0);
+    await query(`UPDATE monitors SET consecutive_failures = 0 WHERE id = $1`, [m.id]);
     confirmed = r.status;
     if (prev === 'down') {
       const inc = await resolveIncident(m.id);
@@ -59,18 +61,22 @@ export async function evaluate(m: Monitor, r: ProbeResult): Promise<AlertEvent[]
     }
   }
 
-  await query('UPDATE monitors SET status = $2, last_checked_at = now() WHERE id = $1', [m.id, confirmed]);
-  await redis.hset(stateKey, {
-    status: confirmed,
-    lastStatus: r.status,
-    lastResponseMs: r.responseMs ?? '',
-    lastError: r.error ?? '',
-    lastCheckedAt: new Date().toISOString(),
-  });
+  await query(
+    'UPDATE monitors SET status = $2, last_checked_at = now(), last_response_ms = $3, last_error = $4 WHERE id = $1',
+    [m.id, confirmed, r.responseMs ?? null, r.error ?? null],
+  );
   return events;
 }
 
-/** Redis SET NX as a "send only once" guard. */
+/** PostgreSQL-backed alert de-duplication. */
 async function firstTime(monitorId: number, tag: string, ttlSec: number): Promise<boolean> {
-  return (await redis.set(keys.alertSent(monitorId, tag), '1', 'EX', ttlSec, 'NX')) === 'OK';
+  await query(`DELETE FROM alert_dedup WHERE expires_at <= now()`, []);
+  const rows = await query(
+    `INSERT INTO alert_dedup (monitor_id, tag, expires_at)
+     VALUES ($1, $2, now() + ($3 || ' seconds')::interval)
+     ON CONFLICT (monitor_id, tag) DO NOTHING
+     RETURNING tag`,
+    [monitorId, tag, ttlSec],
+  );
+  return rows.length > 0;
 }

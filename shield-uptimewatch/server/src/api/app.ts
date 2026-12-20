@@ -4,7 +4,6 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { env } from '../config/env';
 import { pool } from '../db/pool';
-import { redis } from '../redis/client';
 import { listIncidents } from '../services/incidents';
 import { requireAdmin, requireAuth } from './middleware/auth';
 import { ah, errorHandler } from './middleware/errors';
@@ -31,9 +30,8 @@ export function createApp() {
 
   // Health check (Render health check + keep-awake pinger)
   app.get('/health', ah(async (_req, res) => {
-    const [db, rd] = await Promise.allSettled([pool.query('SELECT 1'), redis.ping()]);
-    const ok = db.status === 'fulfilled' && rd.status === 'fulfilled';
-    res.status(ok ? 200 : 503).json({ ok, db: db.status === 'fulfilled', redis: rd.status === 'fulfilled', time: new Date().toISOString() });
+    const db = await pool.query('SELECT 1').then(() => true).catch(() => false);
+    res.status(db ? 200 : 503).json({ ok: db, db, time: new Date().toISOString() });
   }));
   app.get('/', (_req, res) => res.json({ name: 'Shield UptimeWatch API', status: 'ok' }));
 

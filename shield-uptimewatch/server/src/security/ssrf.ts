@@ -5,7 +5,7 @@ import { env } from '../config/env';
 /**
  * SSRF protection.
  * A monitoring tool makes requests to user-supplied addresses, so an attacker could point it at
- * internal services (localhost Redis, cloud metadata 169.254.169.254, private LAN, etc.).
+ * internal services (localhost, cloud metadata 169.254.169.254, private LAN, etc.).
  * We resolve every hostname and refuse private / reserved addresses. The check runs inside the
  * socket's DNS lookup, so the IP we validate is the IP we connect to (defeats DNS rebinding),
  * and it runs again on every redirect hop.

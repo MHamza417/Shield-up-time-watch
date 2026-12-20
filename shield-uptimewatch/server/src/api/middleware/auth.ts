@@ -11,7 +11,8 @@ declare global {
 const TOKEN_TTL = '12h';
 
 export function signToken(u: AuthUser): string {
-  return jwt.sign({ sub: String(u.id), email: u.email, role: u.role }, env.JWT_SECRET, {
+  const role = u.role === 'admin' ? 'agency_user' : u.role;
+  return jwt.sign({ sub: String(u.id), email: u.email, role }, env.JWT_SECRET, {
     expiresIn: TOKEN_TTL, algorithm: 'HS256', issuer: 'shield-uptimewatch',
   });
 }
@@ -31,6 +32,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+  if (req.user?.role !== 'admin' && req.user?.role !== 'agency_user') {
+    return res.status(403).json({ error: 'Admin only' });
+  }
   next();
 }

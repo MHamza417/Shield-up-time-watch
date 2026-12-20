@@ -9,7 +9,7 @@ const base = z.object({
   type: z.enum(['http', 'tcp', 'ssl']),
   target: z.string().trim().min(1).max(2048),
   port: z.coerce.number().int().min(1).max(65535).nullable().optional(),
-  interval_sec: z.coerce.number().int().max(86400).optional(),
+  interval_sec: z.coerce.number().int().max(2678400).optional(),
   timeout_ms: z.coerce.number().int().min(1000).max(30000).optional(),
   expected_status: z.string().trim().regex(STATUS_SPEC, 'Use e.g. "200-399" or "200,301"').optional(),
   keyword: z.string().max(200).nullable().optional().transform((v) => (v ? v : null)),
@@ -53,7 +53,7 @@ export const createMonitorSchema = base.superRefine(checkTarget).transform((v) =
 export const updateMonitorSchema = base.partial().superRefine(checkTarget);
 
 export const loginSchema = z.object({
-  email: z.string().trim().email().max(200),
+  email: z.string().trim().min(1).max(200),
   password: z.string().min(1).max(200),
 });
 

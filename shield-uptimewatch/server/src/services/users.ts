@@ -21,7 +21,8 @@ export async function seedAdmin(): Promise<void> {
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 12);
 
 export async function verifyLogin(email: string, password: string): Promise<User | null> {
-  const user = await queryOne<User>('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);
+  const normalizedEmail = email.toLowerCase() === 'admin' ? env.ADMIN_EMAIL.toLowerCase() : email.toLowerCase();
+  const user = await queryOne<User>('SELECT * FROM users WHERE email = $1', [normalizedEmail]);
   const ok = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
   return user && ok ? user : null;
 }

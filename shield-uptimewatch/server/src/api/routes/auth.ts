@@ -17,7 +17,11 @@ authRouter.post('/login', loginLimiter, ah(async (req, res) => {
   const { email, password } = loginSchema.parse(req.body);
   const user = await verifyLogin(email, password);
   if (!user) return res.status(401).json({ error: 'Invalid email or password' });
-  const u = { id: user.id, email: user.email, role: user.role };
+  const u = {
+    id: user.id,
+    email: user.email,
+    role: user.role === 'admin' ? 'agency_user' : user.role,
+  };
   res.json({ token: signToken(u), user: u });
 }));
 

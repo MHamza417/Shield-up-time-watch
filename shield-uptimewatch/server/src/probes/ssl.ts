@@ -1,3 +1,4 @@
+import net from 'net';
 import tls from 'tls';
 import { resolveSafe } from '../security/ssrf';
 import { friendlyError } from './http';
@@ -21,7 +22,12 @@ export function getCertificate(host: string, port: number, timeoutMs: number): P
     resolveSafe(host)
       .then(({ address }) => {
         // rejectUnauthorized:false so we can still READ expired / self-signed certs and report them.
-        const socket = tls.connect({ host: address, port, servername: host, rejectUnauthorized: false });
+        const socket = tls.connect({
+          host: address,
+          port,
+          ...(net.isIP(host) ? {} : { servername: host }),
+          rejectUnauthorized: false,
+        });
         const timer = setTimeout(() => {
           socket.destroy();
           reject(new Error(`Timeout after ${timeoutMs}ms`));

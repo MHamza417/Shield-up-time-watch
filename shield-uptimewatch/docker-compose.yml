@@ -1,4 +1,4 @@
-# Local development: PostgreSQL + Redis + API.  Run the frontend separately with `npm run dev` in web/.
+# Local development: PostgreSQL + legacy API + AuditReport Python API/worker.
 services:
   postgres:
     image: postgres:16-alpine
@@ -12,21 +12,40 @@ services:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
 
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    ports: ["6379:6379"]
-
   api:
     build: ./server
     depends_on:
       postgres: { condition: service_healthy }
-      redis: { condition: service_started }
     env_file: ./server/.env
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/uptimewatch
-      REDIS_URL: redis://redis:6379
     ports: ["4000:4000"]
+
+  audit-api:
+    build: ./python-backend
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: ./python-backend/.env
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  audit-worker:
+    build: ./python-backend
+    command: ["celery", "-A", "app.celery_app:celery_app", "worker", "--loglevel=info", "--concurrency=1"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: ./python-backend/.env
+
+  audit-beat:
+    build: ./python-backend
+    command: ["celery", "-A", "app.celery_app:celery_app", "beat", "--loglevel=info"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: ./python-backend/.env
 
 volumes:
   pgdata:

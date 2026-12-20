@@ -27,7 +27,13 @@ function startTls(days: number, notBeforeDaysAgo = 1): Promise<number> {
   const attrs = [{ name: 'commonName', value: 'localhost' }];
   cert.setSubject(attrs);
   cert.setIssuer(attrs);
-  cert.setExtensions([{ name: 'subjectAltName', altNames: [{ type: 2, value: 'localhost' }] }]);
+  cert.setExtensions([{
+    name: 'subjectAltName',
+    altNames: [
+      { type: 2, value: 'localhost' },
+      { type: 7, ip: '127.0.0.1' },
+    ],
+  }]);
   cert.sign(keys.privateKey, forge.md.sha256.create());
   const srv = https.createServer(
     { key: forge.pki.privateKeyToPem(keys.privateKey), cert: forge.pki.certificateToPem(cert) },
@@ -132,7 +138,7 @@ describe('TCP probe', () => {
 describe('SSL probe', () => {
   it('reads certificate details and flags self-signed certs', async () => {
     const port = await startTls(90);
-    const r = await runProbe({ ...base, type: 'ssl', target: 'localhost', port });
+    const r = await runProbe({ ...base, type: 'ssl', target: '127.0.0.1', port });
     expect(r.ssl?.daysLeft).toBeGreaterThanOrEqual(88);
     expect(r.ssl?.authorized).toBe(false);
     expect(r.status).toBe('down');
@@ -140,14 +146,14 @@ describe('SSL probe', () => {
   });
   it('detects expired certificates', async () => {
     const port = await startTls(-3, 10);
-    const r = await runProbe({ ...base, type: 'ssl', target: 'localhost', port });
+    const r = await runProbe({ ...base, type: 'ssl', target: '127.0.0.1', port });
     expect(r.status).toBe('down');
     expect(r.ssl!.daysLeft).toBeLessThan(0);
     expect(r.error).toMatch(/expired/i);
   });
   it('reports soon-to-expire days correctly', async () => {
     const port = await startTls(5);
-    const r = await runProbe({ ...base, type: 'ssl', target: `https://localhost:${port}` });
+    const r = await runProbe({ ...base, type: 'ssl', target: `https://127.0.0.1:${port}` });
     expect(r.ssl!.daysLeft).toBeGreaterThanOrEqual(4);
     expect(r.ssl!.daysLeft).toBeLessThanOrEqual(5);
   });

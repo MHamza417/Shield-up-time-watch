@@ -1,4 +1,4 @@
-# Render Blueprint: creates the API web service, PostgreSQL and Key Value (Redis) in one go.
+# Render Blueprint: creates the API web service and PostgreSQL database.
 # Render dashboard -> New -> Blueprint -> pick your repo. You will be asked for the values marked sync:false.
 services:
   - type: web
@@ -17,11 +17,6 @@ services:
       - key: DATABASE_URL
         fromDatabase:
           name: shield-uptimewatch-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: shield-uptimewatch-redis
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
@@ -44,11 +39,6 @@ services:
       - key: SMS_PROVIDER
         value: none
 
-  - type: keyvalue
-    name: shield-uptimewatch-redis
-    plan: free
-    ipAllowList: []          # only reachable from your Render services (not the internet)
-    maxmemoryPolicy: noeviction
 
 databases:
   - name: shield-uptimewatch-db

@@ -6,7 +6,6 @@ import { createApp } from '../src/api/app';
 import { env } from '../src/config/env';
 import { migrate } from '../src/db/migrate';
 import { pool } from '../src/db/pool';
-import { redis } from '../src/redis/client';
 import { runCheck } from '../src/scheduler/runner';
 import { dispatch } from '../src/alerts';
 import { getMonitor } from '../src/services/monitors';
@@ -22,7 +21,6 @@ const auth = () => ({ Authorization: `Bearer ${token}` });
 beforeAll(async () => {
   await migrate();
   await pool.query('TRUNCATE monitors, alert_channels, alert_log, incidents, check_results, users RESTART IDENTITY CASCADE');
-  await redis.flushdb();
   await seedAdmin();
   target = http.createServer((_q, r) => { r.statusCode = targetUp ? 200 : 503; r.end('ok'); });
   await new Promise<void>((r) => target.listen(0, '127.0.0.1', () => r()));
@@ -30,9 +28,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  target.close();
+  target?.close();
   await pool.end();
-  await redis.quit();
 });
 
 describe('auth', () => {
@@ -50,8 +47,11 @@ describe('auth', () => {
   it('logs in the admin', async () => {
     const r = await request(app).post('/api/auth/login').send({ email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD });
     expect(r.status).toBe(200);
+    expect(r.body.user.role).toBe('agency_user');
     token = r.body.token;
     expect(token).toBeTruthy();
+    const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    expect(me.body.user.role).toBe('agency_user');
   });
 });
 

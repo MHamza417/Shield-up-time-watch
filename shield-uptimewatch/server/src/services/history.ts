@@ -1,6 +1,5 @@
 import { query, queryOne } from '../db/pool';
 import { ProbeResult } from '../probes';
-import { keys, RECENT_LIMIT, redis } from '../redis/client';
 
 export interface CheckResultRow {
   id: number;
@@ -22,18 +21,16 @@ export async function saveResult(monitorId: number, r: ProbeResult): Promise<Che
     [monitorId, r.status, r.responseMs, r.httpCode ?? null, r.error ?? null,
       r.ssl?.daysLeft ?? null, r.ssl?.validTo ?? null, r.ssl?.issuer ?? null],
   ))!;
-  // Keep the latest results in Redis for fast dashboard sparklines.
-  await redis
-    .multi()
-    .lpush(keys.recent(monitorId), JSON.stringify({ t: row.checked_at, s: row.status, ms: row.response_ms }))
-    .ltrim(keys.recent(monitorId), 0, RECENT_LIMIT - 1)
-    .exec();
   return row;
 }
 
 export async function recentFromCache(monitorId: number, n = 50) {
-  const items = await redis.lrange(keys.recent(monitorId), 0, n - 1);
-  return items.map((i) => JSON.parse(i) as { t: string; s: string; ms: number | null }).reverse();
+  const rows = await query<{ checked_at: string; status: string; response_ms: number | null }>(
+    `SELECT checked_at, status, response_ms FROM check_results
+     WHERE monitor_id = $1 ORDER BY checked_at DESC LIMIT $2`,
+    [monitorId, n],
+  );
+  return rows.reverse().map((row) => ({ t: row.checked_at, s: row.status, ms: row.response_ms }));
 }
 
 const RANGES: Record<string, string> = { '1h': '1 hour', '24h': '24 hours', '7d': '7 days', '30d': '30 days', '90d': '90 days' };

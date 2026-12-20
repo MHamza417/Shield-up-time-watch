@@ -1,6 +1,5 @@
 import cron, { ScheduledTask } from 'node-cron';
 import { env } from '../config/env';
-import { acquireLock, keys } from '../redis/client';
 import { purgeOldResults } from '../services/history';
 import { claimDueMonitors } from '../services/monitors';
 import { createLimiter } from './limiter';
@@ -18,7 +17,6 @@ export async function tick(): Promise<number> {
   if (ticking) return 0; // previous tick still claiming
   ticking = true;
   try {
-    if (!(await acquireLock(keys.schedulerLock, 10_000))) return 0;
     const due = await claimDueMonitors();
     for (const m of due) {
       limit(() => runCheck(m)).catch((err) => console.error(`[scheduler] check #${m.id} failed`, err));
